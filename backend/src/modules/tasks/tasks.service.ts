@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 
@@ -7,7 +11,9 @@ import { UpdateTaskDto } from './dto/update-task.dto';
 import { TaskStatus } from './enums/task-status.enum';
 import { Task } from './entities/task.entity';
 
-type TaskTreeNode = Omit<Task, 'parent' | 'children'> & { children: TaskTreeNode[] };
+type TaskTreeNode = Omit<Task, 'parent' | 'children'> & {
+  children: TaskTreeNode[];
+};
 
 type TaskSummary = {
   byStatus: Record<TaskStatus, number>;
@@ -39,7 +45,10 @@ export class TasksService {
   }
 
   async create(dto: CreateTaskDto): Promise<Task> {
-    const parent = dto.parentId ? await this.getParentOrThrow(dto.parentId) : null;
+    this.assertEstimateIsNonNegative(dto.estimate);
+    const parent = dto.parentId
+      ? await this.getParentOrThrow(dto.parentId)
+      : null;
 
     const task = this.taskRepository.create({
       ...dto,
@@ -51,6 +60,8 @@ export class TasksService {
 
   async update(id: string, dto: UpdateTaskDto): Promise<Task> {
     const task = await this.getTaskOrThrow(id);
+
+    this.assertEstimateIsNonNegative(dto.estimate);
 
     if (dto.parentId !== undefined) {
       if (dto.parentId === id) {
@@ -114,8 +125,16 @@ export class TasksService {
     return task;
   }
 
+  private assertEstimateIsNonNegative(estimate?: number): void {
+    if (estimate !== undefined && estimate < 0) {
+      throw new BadRequestException('Estimate must be non-negative');
+    }
+  }
+
   private async getParentOrThrow(parentId: string): Promise<Task> {
-    const parent = await this.taskRepository.findOne({ where: { id: parentId } });
+    const parent = await this.taskRepository.findOne({
+      where: { id: parentId },
+    });
 
     if (!parent) {
       throw new BadRequestException('Parent task not found');
@@ -180,7 +199,10 @@ export class TasksService {
     return roots;
   }
 
-  private findNode(nodes: TaskTreeNode[], id: string): TaskTreeNode | undefined {
+  private findNode(
+    nodes: TaskTreeNode[],
+    id: string,
+  ): TaskTreeNode | undefined {
     for (const node of nodes) {
       if (node.id === id) {
         return node;
