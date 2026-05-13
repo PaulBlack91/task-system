@@ -7,219 +7,242 @@ import { tasksApi } from '../services/tasksApi';
 import type { TaskTreeNode } from '../types/tasks';
 
 export function TaskDetailPage() {
-  const { id } = useParams();
-  const [task, setTask] = useState<TaskTreeNode | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [editError, setEditError] = useState<string | null>(null);
-  const [subtaskError, setSubtaskError] = useState<string | null>(null);
-  const [editSubmitting, setEditSubmitting] = useState(false);
-  const [subtaskSubmitting, setSubtaskSubmitting] = useState(false);
+    const { id } = useParams();
+    const [taskState, setTaskState] = useState<{
+        requestedId: string | null;
+        task: TaskTreeNode | null;
+        error: string | null;
+    }>({
+        requestedId: null,
+        task: null,
+        error: null,
+    });
+    const [editError, setEditError] = useState<string | null>(null);
+    const [subtaskError, setSubtaskError] = useState<string | null>(null);
+    const [editSubmitting, setEditSubmitting] = useState(false);
+    const [subtaskSubmitting, setSubtaskSubmitting] = useState(false);
 
-  const loadTask = async (active: { current: boolean }) => {
-    if (!id) {
-      setError('Missing task id');
-      setLoading(false);
-      return;
-    }
+    useEffect(() => {
+        let active = true;
 
-    setLoading(true);
-    setError(null);
+        const fetchTask = async () => {
+            if (!id) {
+                await Promise.resolve();
+                if (active) {
+                    setTaskState({
+                        requestedId: null,
+                        task: null,
+                        error: 'Missing task id',
+                    });
+                }
+                return;
+            }
 
-    try {
-      const taskResponse = await tasksApi.getTask(id);
-      if (active.current) {
-        setTask(taskResponse);
-      }
-    } catch (err) {
-      if (active.current) {
-        setError(err instanceof Error ? err.message : 'Unable to load task');
-      }
-    } finally {
-      if (active.current) {
-        setLoading(false);
-      }
-    }
-  };
+            try {
+                const taskResponse = await tasksApi.getTask(id);
+                if (active) {
+                    setTaskState({
+                        requestedId: id,
+                        task: taskResponse,
+                        error: null,
+                    });
+                }
+            } catch (err) {
+                if (active) {
+                    setTaskState({
+                        requestedId: id,
+                        task: null,
+                        error:
+                            err instanceof Error
+                                ? err.message
+                                : 'Unable to load task',
+                    });
+                }
+            }
+        };
 
-  useEffect(() => {
-    const active = { current: true };
+        void fetchTask();
 
-    loadTask(active);
+        return () => {
+            active = false;
+        };
+    }, [id]);
 
-    return () => {
-      active.current = false;
+    const handleEdit = async (values: TaskFormValues) => {
+        if (!id) {
+            return;
+        }
+
+        setEditSubmitting(true);
+        setEditError(null);
+
+        try {
+            await tasksApi.updateTask(id, {
+                title: values.title.trim(),
+                description: values.description.trim(),
+                status: values.status,
+                urgency: values.urgency,
+                estimate: values.estimate.trim() === '' ? null : Number(values.estimate),
+            });
+            const taskResponse = await tasksApi.getTask(id);
+            setTaskState({ requestedId: id, task: taskResponse, error: null });
+        } catch (err) {
+            setEditError(err instanceof Error ? err.message : 'Unable to update task');
+        } finally {
+            setEditSubmitting(false);
+        }
     };
-  }, [id]);
 
-  const handleEdit = async (values: TaskFormValues) => {
-    if (!id) {
-      return;
+    const handleCreateSubtask = async (values: TaskFormValues) => {
+        if (!id) {
+            return;
+        }
+
+        setSubtaskSubmitting(true);
+        setSubtaskError(null);
+
+        try {
+            await tasksApi.createTask({
+                title: values.title.trim(),
+                description: values.description.trim(),
+                status: values.status,
+                urgency: values.urgency,
+                estimate: values.estimate.trim() === '' ? null : Number(values.estimate),
+                parentId: id,
+            });
+            const taskResponse = await tasksApi.getTask(id);
+            setTaskState({ requestedId: id, task: taskResponse, error: null });
+        } catch (err) {
+            setSubtaskError(
+                err instanceof Error ? err.message : 'Unable to create subtask',
+            );
+        } finally {
+            setSubtaskSubmitting(false);
+        }
+    };
+
+    const isLoading =
+        Boolean(id) && taskState.requestedId !== id && taskState.error === null;
+
+    if (isLoading) {
+        return (
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-white/70 p-6 text-sm text-slate-600">
+                Loading task details...
+            </div>
+        );
     }
 
-    setEditSubmitting(true);
-    setEditError(null);
-
-    try {
-      await tasksApi.updateTask(id, {
-        title: values.title.trim(),
-        description: values.description.trim(),
-        status: values.status,
-        urgency: values.urgency,
-        estimate: values.estimate.trim() === '' ? null : Number(values.estimate),
-      });
-      await loadTask({ current: true });
-    } catch (err) {
-      setEditError(err instanceof Error ? err.message : 'Unable to update task');
-    } finally {
-      setEditSubmitting(false);
-    }
-  };
-
-  const handleCreateSubtask = async (values: TaskFormValues) => {
-    if (!id) {
-      return;
+    if (taskState.error) {
+        return (
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800">
+                {taskState.error}
+            </div>
+        );
     }
 
-    setSubtaskSubmitting(true);
-    setSubtaskError(null);
-
-    try {
-      await tasksApi.createTask({
-        title: values.title.trim(),
-        description: values.description.trim(),
-        status: values.status,
-        urgency: values.urgency,
-        estimate: values.estimate.trim() === '' ? null : Number(values.estimate),
-        parentId: id,
-      });
-      await loadTask({ current: true });
-    } catch (err) {
-      setSubtaskError(
-        err instanceof Error ? err.message : 'Unable to create subtask',
-      );
-    } finally {
-      setSubtaskSubmitting(false);
+    if (!taskState.task) {
+        return (
+            <div className="rounded-2xl border border-slate-200 bg-white/70 p-6 text-sm text-slate-600">
+                Task not found.
+            </div>
+        );
     }
-  };
 
-  if (loading) {
+    const task = taskState.task;
+
     return (
-      <div className="rounded-2xl border border-dashed border-slate-200 bg-white/70 p-6 text-sm text-slate-600">
-        Loading task details...
-      </div>
+        <div className="space-y-6 fade-rise">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.3em] text-slate-500">
+                        Task detail
+                    </p>
+                    <h1 className="text-3xl font-semibold text-slate-900">
+                        {task.title}
+                    </h1>
+                </div>
+                <Link
+                    to="/"
+                    className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm"
+                >
+                    Back to list
+                </Link>
+            </div>
+
+            <section className="rounded-2xl border border-slate-200 bg-white/90 p-5 shadow-sm">
+                <p className="text-sm uppercase tracking-[0.2em] text-slate-500">
+                    Description
+                </p>
+                <p className="mt-2 text-base text-slate-700">{task.description}</p>
+                <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                    <div>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            Status
+                        </p>
+                        <p className="text-sm font-semibold text-slate-800">{task.status}</p>
+                    </div>
+                    <div>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            Urgency
+                        </p>
+                        <p className="text-sm font-semibold text-slate-800">{task.urgency}</p>
+                    </div>
+                    <div>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            Estimate
+                        </p>
+                        <p className="text-sm font-semibold text-slate-800">
+                            {task.estimate ?? 0} pts
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            <section className="rounded-2xl border border-slate-200 bg-white/90 p-5 shadow-sm">
+                <div className="mb-4">
+                    <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                        Edit task
+                    </p>
+                    <h2 className="text-xl font-semibold text-slate-900">
+                        Update details
+                    </h2>
+                </div>
+                <TaskForm
+                    initialValues={task}
+                    submitLabel="Save changes"
+                    busy={editSubmitting}
+                    error={editError}
+                    onSubmit={handleEdit}
+                />
+            </section>
+
+            <section className="rounded-2xl border border-slate-200 bg-white/90 p-5 shadow-sm">
+                <div className="mb-4">
+                    <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                        Create subtask
+                    </p>
+                    <h2 className="text-xl font-semibold text-slate-900">
+                        Add a nested task
+                    </h2>
+                </div>
+                <TaskForm
+                    submitLabel="Create subtask"
+                    busy={subtaskSubmitting}
+                    error={subtaskError}
+                    onSubmit={handleCreateSubtask}
+                />
+            </section>
+
+            <section className="space-y-3">
+                <h2 className="text-xl font-semibold text-slate-900">Nested subtasks</h2>
+                {task.children.length === 0 ? (
+                    <div className="rounded-2xl border border-slate-200 bg-white/70 p-6 text-sm text-slate-600">
+                        No subtasks yet.
+                    </div>
+                ) : (
+                    <TaskTree tasks={task.children} />
+                )}
+            </section>
+        </div>
     );
-  }
-
-  if (error) {
-    return (
-      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800">
-        {error}
-      </div>
-    );
-  }
-
-  if (!task) {
-    return (
-      <div className="rounded-2xl border border-slate-200 bg-white/70 p-6 text-sm text-slate-600">
-        Task not found.
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-6 fade-rise">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-slate-500">
-            Task detail
-          </p>
-          <h1 className="text-3xl font-semibold text-slate-900">
-            {task.title}
-          </h1>
-        </div>
-        <Link
-          to="/"
-          className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm"
-        >
-          Back to list
-        </Link>
-      </div>
-
-      <section className="rounded-2xl border border-slate-200 bg-white/90 p-5 shadow-sm">
-        <p className="text-sm uppercase tracking-[0.2em] text-slate-500">
-          Description
-        </p>
-        <p className="mt-2 text-base text-slate-700">{task.description}</p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Status
-            </p>
-            <p className="text-sm font-semibold text-slate-800">{task.status}</p>
-          </div>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Urgency
-            </p>
-            <p className="text-sm font-semibold text-slate-800">{task.urgency}</p>
-          </div>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Estimate
-            </p>
-            <p className="text-sm font-semibold text-slate-800">
-              {task.estimate ?? 0} pts
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-slate-200 bg-white/90 p-5 shadow-sm">
-        <div className="mb-4">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-            Edit task
-          </p>
-          <h2 className="text-xl font-semibold text-slate-900">
-            Update details
-          </h2>
-        </div>
-        <TaskForm
-          initialValues={task}
-          submitLabel="Save changes"
-          busy={editSubmitting}
-          error={editError}
-          onSubmit={handleEdit}
-        />
-      </section>
-
-      <section className="rounded-2xl border border-slate-200 bg-white/90 p-5 shadow-sm">
-        <div className="mb-4">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-            Create subtask
-          </p>
-          <h2 className="text-xl font-semibold text-slate-900">
-            Add a nested task
-          </h2>
-        </div>
-        <TaskForm
-          submitLabel="Create subtask"
-          busy={subtaskSubmitting}
-          error={subtaskError}
-          onSubmit={handleCreateSubtask}
-        />
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-xl font-semibold text-slate-900">Nested subtasks</h2>
-        {task.children.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white/70 p-6 text-sm text-slate-600">
-            No subtasks yet.
-          </div>
-        ) : (
-          <TaskTree tasks={task.children} />
-        )}
-      </section>
-    </div>
-  );
 }

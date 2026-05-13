@@ -9,8 +9,13 @@ import { Task } from './entities/task.entity';
 import { TasksService } from './tasks.service';
 
 type RepositoryMock = jest.Mocked<
-  Pick<Repository<Task>, 'find' | 'findOne' | 'create' | 'save' | 'merge' | 'delete'>
+  Pick<
+    Repository<Task>,
+    'find' | 'findOne' | 'create' | 'save' | 'merge' | 'delete'
+  >
 >;
+
+type FindOneOptions = Parameters<Repository<Task>['findOne']>[0];
 
 const createRepositoryMock = (): RepositoryMock => ({
   find: jest.fn(),
@@ -34,6 +39,8 @@ const baseTask = (overrides: Partial<Task> = {}): Task => ({
   ...overrides,
 });
 
+const toTaskOverrides = (input: unknown): Partial<Task> => input ?? {};
+
 const extractDeleteIds = (value: unknown): string[] => {
   if (typeof value !== 'object' || value === null) {
     return [];
@@ -49,7 +56,7 @@ describe('TasksService', () => {
 
   beforeEach(() => {
     repository = createRepositoryMock();
-    service = new TasksService(repository as Repository<Task>);
+    service = new TasksService(repository as unknown as Repository<Task>);
   });
 
   describe('create', () => {
@@ -68,7 +75,7 @@ describe('TasksService', () => {
       });
 
       repository.create.mockImplementation((input) =>
-        baseTask({ id: 'new-id', ...input }),
+        baseTask({ id: 'new-id', ...toTaskOverrides(input) }),
       );
       repository.save.mockResolvedValue(created);
 
@@ -92,11 +99,9 @@ describe('TasksService', () => {
 
       repository.findOne.mockResolvedValueOnce(parent);
       repository.create.mockImplementation((input) =>
-        baseTask({ id: 'child-id', ...input, parent }),
+        baseTask({ id: 'child-id', ...toTaskOverrides(input), parent }),
       );
-      repository.save.mockResolvedValue(
-        baseTask({ id: 'child-id', parent }),
-      );
+      repository.save.mockResolvedValue(baseTask({ id: 'child-id', parent }));
 
       const result = await service.create(dto);
 
@@ -171,7 +176,11 @@ describe('TasksService', () => {
         parent: { id: task.id } as Task,
       });
 
-      repository.findOne.mockImplementation(({ where }) => {
+      repository.findOne.mockImplementation((options: FindOneOptions) => {
+        const where = Array.isArray(options?.where)
+          ? undefined
+          : options?.where;
+
         if (where?.id === task.id) {
           return Promise.resolve(task);
         }
@@ -231,9 +240,7 @@ describe('TasksService', () => {
       const deleteArg = repository.delete.mock.calls[0][0] as { id: unknown };
       const deleteIds = extractDeleteIds(deleteArg.id).sort();
 
-      expect(deleteIds).toEqual(
-        [root.id, child.id, grandchild.id].sort(),
-      );
+      expect(deleteIds).toEqual([root.id, child.id, grandchild.id].sort());
     });
 
     it('throws not found when deleting a missing task', async () => {

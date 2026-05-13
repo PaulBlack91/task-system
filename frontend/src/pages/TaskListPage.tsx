@@ -80,51 +80,55 @@ const filterTree = (
 };
 
 export function TaskListPage() {
-  const [tasks, setTasks] = useState<TaskTreeNode[]>([]);
-  const [summary, setSummary] = useState<TaskSummary>(emptySummary);
+  const [listState, setListState] = useState<{
+    requested: boolean;
+    tasks: TaskTreeNode[];
+    summary: TaskSummary;
+    error: string | null;
+  }>({
+    requested: false,
+    tasks: [],
+    summary: emptySummary,
+    error: null,
+  });
   const [statusFilter, setStatusFilter] = useState<TaskStatus | 'all'>('all');
   const [urgencyFilter, setUrgencyFilter] = useState<TaskUrgency | 'all'>('all');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const loadData = async (active: { current: boolean }) => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const [tasksResponse, summaryResponse] = await Promise.all([
-        tasksApi.getTasks(),
-        tasksApi.getSummary(),
-      ]);
-
-      if (!active.current) {
-        return;
-      }
-
-      setTasks(tasksResponse);
-      setSummary(summaryResponse);
-    } catch (err) {
-      if (!active.current) {
-        return;
-      }
-
-      setError(err instanceof Error ? err.message : 'Unable to load tasks');
-    } finally {
-      if (active.current) {
-        setLoading(false);
-      }
-    }
-  };
-
   useEffect(() => {
-    const active = { current: true };
+    let active = true;
 
-    loadData(active);
+    const fetchData = async () => {
+      try {
+        const [tasksResponse, summaryResponse] = await Promise.all([
+          tasksApi.getTasks(),
+          tasksApi.getSummary(),
+        ]);
+
+        if (active) {
+          setListState({
+            requested: true,
+            tasks: tasksResponse,
+            summary: summaryResponse,
+            error: null,
+          });
+        }
+      } catch (err) {
+        if (active) {
+          setListState((prev) => ({
+            ...prev,
+            requested: true,
+            error: err instanceof Error ? err.message : 'Unable to load tasks',
+          }));
+        }
+      }
+    };
+
+    void fetchData();
 
     return () => {
-      active.current = false;
+      active = false;
     };
   }, []);
 
@@ -141,7 +145,16 @@ export function TaskListPage() {
         estimate: values.estimate.trim() === '' ? null : Number(values.estimate),
       });
 
-      await loadData({ current: true });
+      const [tasksResponse, summaryResponse] = await Promise.all([
+        tasksApi.getTasks(),
+        tasksApi.getSummary(),
+      ]);
+      setListState({
+        requested: true,
+        tasks: tasksResponse,
+        summary: summaryResponse,
+        error: null,
+      });
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Unable to create task');
     } finally {
@@ -150,9 +163,11 @@ export function TaskListPage() {
   };
 
   const filteredTasks = useMemo(
-    () => filterTree(tasks, statusFilter, urgencyFilter),
-    [tasks, statusFilter, urgencyFilter],
+    () => filterTree(listState.tasks, statusFilter, urgencyFilter),
+    [listState.tasks, statusFilter, urgencyFilter],
   );
+
+  const isLoading = !listState.requested && listState.error === null;
 
   return (
     <div className="space-y-6 fade-rise">
@@ -172,7 +187,7 @@ export function TaskListPage() {
         <div className={`rounded-2xl border p-4 ${cardStyles.todo}`}>
           <p className="text-sm font-semibold uppercase tracking-wide">Todo</p>
           <p className="mt-2 text-3xl font-semibold">
-            {summary.byStatus.todo}
+            {listState.summary.byStatus.todo}
           </p>
         </div>
         <div className={`rounded-2xl border p-4 ${cardStyles.in_progress}`}>
@@ -180,13 +195,13 @@ export function TaskListPage() {
             In progress
           </p>
           <p className="mt-2 text-3xl font-semibold">
-            {summary.byStatus.in_progress}
+            {listState.summary.byStatus.in_progress}
           </p>
         </div>
         <div className={`rounded-2xl border p-4 ${cardStyles.done}`}>
           <p className="text-sm font-semibold uppercase tracking-wide">Done</p>
           <p className="mt-2 text-3xl font-semibold">
-            {summary.byStatus.done}
+            {listState.summary.byStatus.done}
           </p>
         </div>
         <div className={`rounded-2xl border p-4 ${cardStyles.total}`}>
@@ -194,7 +209,7 @@ export function TaskListPage() {
             Total effort
           </p>
           <p className="mt-2 text-3xl font-semibold">
-            {summary.totalEstimate}
+            {listState.summary.totalEstimate}
           </p>
         </div>
       </section>
@@ -253,13 +268,13 @@ export function TaskListPage() {
         </div>
       </section>
 
-      {loading ? (
+      {isLoading ? (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white/70 p-6 text-sm text-slate-600">
           Loading tasks...
         </div>
-      ) : error ? (
+      ) : listState.error ? (
         <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800">
-          {error}
+          {listState.error}
         </div>
       ) : filteredTasks.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white/70 p-6 text-sm text-slate-600">

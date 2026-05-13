@@ -77,7 +77,7 @@ export class TasksService {
       }
     }
 
-    const { parentId, ...updates } = dto;
+    const { ...updates } = dto;
     this.taskRepository.merge(task, updates);
 
     return this.taskRepository.save(task);
@@ -174,7 +174,7 @@ export class TasksService {
     const nodes = new Map<string, TaskTreeNode>();
 
     for (const task of tasks) {
-      const { parent, children, ...rest } = task;
+      const { ...rest } = task;
       nodes.set(task.id, { ...rest, children: [] });
     }
 
