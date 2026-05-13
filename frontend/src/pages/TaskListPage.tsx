@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 
+import { TaskForm, type TaskFormValues } from '../components/TaskForm';
 import { TaskTree } from '../components/TaskTree';
 import { tasksApi } from '../services/tasksApi';
 import type {
@@ -85,45 +86,68 @@ export function TaskListPage() {
   const [urgencyFilter, setUrgencyFilter] = useState<TaskUrgency | 'all'>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const loadData = async (active: { current: boolean }) => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const [tasksResponse, summaryResponse] = await Promise.all([
+        tasksApi.getTasks(),
+        tasksApi.getSummary(),
+      ]);
+
+      if (!active.current) {
+        return;
+      }
+
+      setTasks(tasksResponse);
+      setSummary(summaryResponse);
+    } catch (err) {
+      if (!active.current) {
+        return;
+      }
+
+      setError(err instanceof Error ? err.message : 'Unable to load tasks');
+    } finally {
+      if (active.current) {
+        setLoading(false);
+      }
+    }
+  };
 
   useEffect(() => {
-    let active = true;
+    const active = { current: true };
 
-    const load = async () => {
-      setLoading(true);
-      setError(null);
-
-      try {
-        const [tasksResponse, summaryResponse] = await Promise.all([
-          tasksApi.getTasks(),
-          tasksApi.getSummary(),
-        ]);
-
-        if (!active) {
-          return;
-        }
-
-        setTasks(tasksResponse);
-        setSummary(summaryResponse);
-      } catch (err) {
-        if (!active) {
-          return;
-        }
-
-        setError(err instanceof Error ? err.message : 'Unable to load tasks');
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    };
-
-    load();
+    loadData(active);
 
     return () => {
-      active = false;
+      active.current = false;
     };
   }, []);
+
+  const handleCreate = async (values: TaskFormValues) => {
+    setSubmitting(true);
+    setFormError(null);
+
+    try {
+      await tasksApi.createTask({
+        title: values.title.trim(),
+        description: values.description.trim(),
+        status: values.status,
+        urgency: values.urgency,
+        estimate: values.estimate.trim() === '' ? null : Number(values.estimate),
+      });
+
+      await loadData({ current: true });
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Unable to create task');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const filteredTasks = useMemo(
     () => filterTree(tasks, statusFilter, urgencyFilter),
@@ -173,6 +197,21 @@ export function TaskListPage() {
             {summary.totalEstimate}
           </p>
         </div>
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white/90 p-5 shadow-sm">
+        <div className="mb-4">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+            Create task
+          </p>
+          <h2 className="text-xl font-semibold text-slate-900">New task</h2>
+        </div>
+        <TaskForm
+          submitLabel="Create task"
+          busy={submitting}
+          error={formError}
+          onSubmit={handleCreate}
+        />
       </section>
 
       <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white/90 p-4 shadow-sm">
