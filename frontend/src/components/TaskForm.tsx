@@ -29,6 +29,7 @@ const urgencyOptions: Array<{ value: TaskUrgency; label: string }> = [
   { value: 'low', label: 'Low' },
   { value: 'medium', label: 'Medium' },
   { value: 'high', label: 'High' },
+  { value: 'very_high', label: 'Very high' },
   { value: 'critical', label: 'Critical' },
 ];
 
@@ -67,7 +68,7 @@ export function TaskForm({
     }
 
     const parsed = Number(values.estimate);
-    return !Number.isNaN(parsed) && parsed >= 0;
+    return !Number.isNaN(parsed) && parsed >= 1 && parsed <= 10;
   }, [values]);
 
   const handleChange = <K extends keyof TaskFormValues>(
@@ -158,18 +159,23 @@ export function TaskForm({
             Estimate (pts)
           </span>
           <input
+            type="number"
+            min={1}
+            max={10}
+            step={1}
             value={values.estimate}
             onChange={(event) => handleChange('estimate', event.target.value)}
             className="rounded-lg border border-slate-200 bg-white px-3 py-2"
             inputMode="decimal"
-            placeholder="0"
+            placeholder="Optional (1-10)"
           />
         </label>
       </div>
 
       {touched && !isValid ? (
         <p className="text-sm text-rose-700">
-          Title, description, and a non-negative estimate are required.
+          Title and description are required. If estimate is provided, it must
+          be between 1 and 10.
         </p>
       ) : null}
 

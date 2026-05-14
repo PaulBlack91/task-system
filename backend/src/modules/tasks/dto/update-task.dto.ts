@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   Min,
 } from 'class-validator';
 
@@ -32,7 +33,8 @@ export class UpdateTaskDto {
   urgency?: TaskUrgency;
 
   @IsNumber({ allowNaN: false, allowInfinity: false })
-  @Min(0)
+  @Min(1)
+  @Max(10)
   @IsOptional()
   estimate?: number;
 

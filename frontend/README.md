@@ -1,73 +1,88 @@
-# React + TypeScript + Vite
+# Task System - Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Aplicacion web para gestionar tareas y subtareas usando React + TypeScript + Tailwind CSS + Vite.
 
-Currently, two official plugins are available:
+## Requisitos
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Node.js 22+
+- npm 10+
 
-## React Compiler
+## Instalacion
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+cd frontend
+npm install
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Ejecutar en desarrollo
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+cd frontend
+npm run dev
 ```
+
+Frontend: `http://localhost:5173`
+
+## Variables de entorno
+
+El frontend consume la API mediante `VITE_API_URL`.
+
+Ejemplo para desarrollo local:
+
+```env
+VITE_API_URL=http://localhost:3000
+```
+
+## Build de produccion
+
+```bash
+cd frontend
+npm run build
+```
+
+## Lint
+
+```bash
+cd frontend
+npm run lint
+```
+
+## Docker Compose (proyecto completo)
+
+Desde la raiz del repo:
+
+```bash
+docker compose up --build
+```
+
+Servicios:
+
+- Frontend: `http://localhost:5173`
+- Backend: `http://localhost:3000`
+
+## Estructura principal
+
+```txt
+src/
+  components/
+    TaskForm.tsx
+    TaskTree.tsx
+  pages/
+    TaskListPage.tsx
+    TaskDetailPage.tsx
+  services/
+    tasksApi.ts
+  types/
+    tasks.ts
+  App.tsx
+  main.tsx
+```
+
+## Funcionalidades
+
+- Listado de tareas con jerarquia de subtareas.
+- Filtros por estado y urgencia.
+- Creacion y edicion de tareas.
+- Creacion de subtareas desde el detalle.
+- Eliminacion de tarea (con sus subtareas) desde la vista de detalle.
+- Visualizacion de esfuerzo por tarea en cada card.

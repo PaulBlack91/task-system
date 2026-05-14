@@ -1,6 +1,6 @@
 export type TaskStatus = 'todo' | 'in_progress' | 'done';
 
-export type TaskUrgency = 'low' | 'medium' | 'high' | 'critical';
+export type TaskUrgency = 'low' | 'medium' | 'high' | 'very_high' | 'critical';
 
 export type Task = {
   id: string;

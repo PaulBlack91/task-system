@@ -55,6 +55,9 @@ describe('TasksService', () => {
   let service: TasksService;
 
   beforeEach(() => {
+    console.log(
+      `[TasksService spec] Running: ${expect.getState().currentTestName ?? 'unknown test'}`,
+    );
     repository = createRepositoryMock();
     service = new TasksService(repository as unknown as Repository<Task>);
   });
@@ -132,6 +135,28 @@ describe('TasksService', () => {
       };
 
       await expect(service.create(dto)).rejects.toThrow(BadRequestException);
+    });
+
+    it('creates a task with estimate set to 0', async () => {
+      const dto: CreateTaskDto = {
+        title: 'Zero estimate task',
+        description: 'Should allow zero estimate',
+        estimate: 0,
+      };
+      const created = baseTask({ id: 'zero-estimate-id', estimate: 0 });
+
+      repository.create.mockImplementation((input) =>
+        baseTask({ id: 'zero-estimate-id', ...toTaskOverrides(input) }),
+      );
+      repository.save.mockResolvedValue(created);
+
+      const result = await service.create(dto);
+
+      console.log('[TasksService spec] Created task payload', {
+        id: result.id,
+        estimate: result.estimate,
+      });
+      expect(result.estimate).toBe(0);
     });
   });
 
@@ -217,6 +242,73 @@ describe('TasksService', () => {
         service.update('missing-id', { title: 'Missing' }),
       ).rejects.toThrow(NotFoundException);
     });
+
+    it('clears parent when parentId is null', async () => {
+      const task = baseTask({
+        id: 'task-id',
+        parent: baseTask({ id: 'old-parent-id' }),
+      });
+      const updateDto: UpdateTaskDto = { parentId: null };
+
+      repository.findOne.mockResolvedValueOnce(task);
+      repository.merge.mockImplementation((entity, updates) =>
+        Object.assign(entity, updates),
+      );
+      repository.save.mockResolvedValue(baseTask({ ...task, parent: null }));
+
+      const result = await service.update(task.id, updateDto);
+
+      console.log('[TasksService spec] Parent cleared', {
+        taskId: task.id,
+      });
+      expect(result.parent).toBeNull();
+    });
+
+    it('assigns a new valid parent', async () => {
+      const task = baseTask({ id: 'task-id', parent: null });
+      const parent = baseTask({ id: 'new-parent-id' });
+      const updateDto: UpdateTaskDto = { parentId: parent.id };
+
+      repository.findOne.mockImplementation((options: FindOneOptions) => {
+        const where = Array.isArray(options?.where)
+          ? undefined
+          : options?.where;
+
+        if (where?.id === task.id) {
+          return Promise.resolve(task);
+        }
+
+        if (where?.id === parent.id) {
+          return Promise.resolve(parent);
+        }
+
+        return Promise.resolve(null);
+      });
+      repository.merge.mockImplementation((entity, updates) =>
+        Object.assign(entity, updates),
+      );
+      repository.save.mockResolvedValue(baseTask({ ...task, parent }));
+
+      const result = await service.update(task.id, updateDto);
+
+      console.log('[TasksService spec] Parent assigned', {
+        taskId: task.id,
+        parentId: result.parent?.id,
+      });
+      expect(result.parent?.id).toBe(parent.id);
+    });
+
+    it('rejects assignment to a missing parent in update', async () => {
+      const task = baseTask({ id: 'task-id' });
+
+      repository.findOne
+        .mockResolvedValueOnce(task)
+        .mockResolvedValueOnce(null);
+
+      await expect(
+        service.update(task.id, { parentId: 'missing-parent-id' }),
+      ).rejects.toThrow(BadRequestException);
+    });
   });
 
   describe('remove', () => {
@@ -249,6 +341,22 @@ describe('TasksService', () => {
       await expect(service.remove('missing-id')).rejects.toThrow(
         NotFoundException,
       );
+    });
+
+    it('deletes only the root task when it has no descendants', async () => {
+      const root = baseTask({ id: 'root-id' });
+
+      repository.findOne.mockResolvedValueOnce(root);
+      repository.find.mockResolvedValueOnce([root]);
+      repository.delete.mockResolvedValue({} as never);
+
+      await service.remove(root.id);
+
+      const deleteArg = repository.delete.mock.calls[0][0] as { id: unknown };
+      const deleteIds = extractDeleteIds(deleteArg.id);
+
+      console.log('[TasksService spec] Delete ids for single node', deleteIds);
+      expect(deleteIds).toEqual([root.id]);
     });
   });
 
@@ -296,6 +404,21 @@ describe('TasksService', () => {
         NotFoundException,
       );
     });
+
+    it('returns multiple roots when tasks have no parent relation', async () => {
+      const firstRoot = baseTask({ id: 'root-1' });
+      const secondRoot = baseTask({ id: 'root-2' });
+
+      repository.find.mockResolvedValueOnce([firstRoot, secondRoot]);
+
+      const result = await service.findAll();
+
+      console.log('[TasksService spec] Root nodes count', result.length);
+      expect(result).toHaveLength(2);
+      expect(result.map((task) => task.id).sort()).toEqual(
+        [firstRoot.id, secondRoot.id].sort(),
+      );
+    });
   });
 
   describe('getSummary', () => {
@@ -332,6 +455,18 @@ describe('TasksService', () => {
 
       expect(summary.totalEstimate).toBe(0);
       expect(summary.byStatus[TaskStatus.Todo]).toBe(0);
+    });
+
+    it('returns zero totals when there are no tasks', async () => {
+      repository.find.mockResolvedValueOnce([]);
+
+      const summary = await service.getSummary();
+
+      console.log('[TasksService spec] Empty summary', summary);
+      expect(summary.totalEstimate).toBe(0);
+      expect(summary.byStatus[TaskStatus.Todo]).toBe(0);
+      expect(summary.byStatus[TaskStatus.InProgress]).toBe(0);
+      expect(summary.byStatus[TaskStatus.Done]).toBe(0);
     });
   });
 });
